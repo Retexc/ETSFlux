@@ -29,6 +29,7 @@ end sub
 ' ---------- Liste (AMÉUX Flux, chaque minute) ----------
 
 sub lire()
+    print "[ameux] lecture de la liste"
     t = CreateObject("roSGNode", "Reseau")
     t.action = "liste"
     t.observeField("resultat", "listeRecue")
@@ -39,6 +40,9 @@ end sub
 sub listeRecue(evt as Object)
     r = evt.getData()
     if r = invalid then return
+    nombre = 0
+    if r.liste <> invalid and r.liste.diapos <> invalid then nombre = r.liste.diapos.Count()
+    print "[ameux] liste reçue : ok="; r.ok; " non jumelé="; r.nonJumele; " diapositives="; nombre
     if vrai(r.nonJumele)
         m.top.etat = "nonJumele"
         arreterTout()
@@ -176,6 +180,7 @@ end sub
 ' L'image se charge dans l'affiche cachée, puis remplace celle à l'écran (jamais d'écran vide).
 sub afficherImage(adresse as Dynamic)
     if adresse = invalid or adresse = "" then return
+    print "[ameux] image : "; Left(adresse, 90)
     if m.affichee.uri = adresse and m.affichee.visible then return
     cachee = m.afficheA
     if m.affichee.isSameNode(m.afficheA) then cachee = m.afficheB
@@ -189,6 +194,7 @@ end sub
 
 sub imageChargee(evt as Object)
     affiche = evt.getRoSGNode()
+    print "[ameux] image chargée : "; affiche.loadStatus
     if affiche.uri <> m.attendue then return
     if affiche.loadStatus = "ready" then echanger(affiche)
 end sub

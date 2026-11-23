@@ -74,6 +74,7 @@ function liste() as Object
     r = nouvelleRequete(FLUX_URL() + "/api/roku")
     r.u.AddHeader("Authorization", "Bearer " + jeton)
     rep = attendre(r, r.u.AsyncGetToString())
+    print "[ameux] réponse d'AMÉUX Flux : "; rep.code
     if rep.code = 401 then return { ok: false, nonJumele: true }
     data = lireJson(rep.corps)
     if rep.code = 200 and data <> invalid then return { ok: true, liste: data }
