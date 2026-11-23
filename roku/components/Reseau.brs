@@ -84,9 +84,16 @@ end function
 function liste() as Object
     jeton = lireJeton()
     if jeton = "" then return { ok: false, nonJumele: true }
-    ' La chaîne recopie le jeton dans tmp: à chaque lecture (après un redémarrage de la TV, tmp: est vide)
+    ' Chaîne : recopie le jeton dans tmp: (vidé au redémarrage de la TV) pour l'économiseur.
+    ' Économiseur : s'il l'a trouvé dans tmp:, il le garde dans sa propre mémoire, qui ne s'efface pas :
+    ' il suffit d'ouvrir la chaîne une fois après l'installation, plus jamais ensuite.
     reg = CreateObject("roRegistrySection", "ameux")
-    if reg.Exists("jeton") then WriteAsciiFile(FICHIER_JETON(), jeton)
+    if reg.Exists("jeton")
+        WriteAsciiFile(FICHIER_JETON(), jeton)
+    else
+        reg.Write("jeton", jeton)
+        reg.Flush()
+    end if
     r = nouvelleRequete(FLUX_URL() + "/api/roku")
     r.u.AddHeader("Authorization", "Bearer " + jeton)
     rep = attendre(r, r.u.AsyncGetToString())
