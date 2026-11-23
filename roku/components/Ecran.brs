@@ -97,10 +97,22 @@ end function
 
 ' ---------- Diapositives ----------
 
+function montrable(d as Object) as Boolean
+    return not (m.top.economiseur and d.sorte = "video")
+end function
+
 sub suivante()
     n = m.diapos.Count()
     if n = 0 then return
-    m.index = (m.index + 1) mod n
+    ' Économiseur : les vidéos sont sautées (Roku le ferme dès qu'une vidéo démarre)
+    for essai = 1 to n
+        m.index = (m.index + 1) mod n
+        if montrable(m.diapos[m.index]) then exit for
+    end for
+    if not montrable(m.diapos[m.index])
+        afficherMessage("Rien à l'écran pour l'instant.")
+        return
+    end if
     montrer(m.diapos[m.index])
     ' La suivante se charge déjà (sans s'afficher) : pas d'attente au changement
     prochaine = m.diapos[(m.index + 1) mod n]

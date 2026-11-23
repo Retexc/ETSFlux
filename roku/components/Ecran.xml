@@ -9,6 +9,8 @@
   <interface>
     <field id="etat" type="string" />
     <field id="relire" type="boolean" alwaysNotify="true" onChange="lire" />
+    <!-- Économiseur d'écran : Roku le ferme dès qu'une vidéo démarre, donc les vidéos y sont sautées -->
+    <field id="economiseur" type="boolean" value="false" />
   </interface>
   <script type="text/brightscript" uri="pkg:/components/Ecran.brs" />
   <children>
