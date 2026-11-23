@@ -23,6 +23,7 @@ sub init()
     m.minuterieLecture.control = "start"
     m.minuterieHeure.control = "start"
     m.minuterieNotice.control = "start"
+    afficherMessage("Chargement d'AMÉUX Flux…")
     lire()
 end sub
 
@@ -51,7 +52,9 @@ sub listeRecue(evt as Object)
     end if
     if not vrai(r.ok)
         ' Flux ou Internet en panne : la dernière liste reste affichée
-        if m.diapos.Count() = 0 then afficherMessage("AMÉUX Flux ne répond pas. Nouvel essai dans une minute.")
+        code = ""
+        if r.code <> invalid then code = " (code " + r.code.ToStr() + ")"
+        if m.diapos.Count() = 0 then afficherMessage("AMÉUX Flux ne répond pas" + code + ". Nouvel essai dans une minute.")
         return
     end if
     l = r.liste
@@ -195,11 +198,13 @@ end sub
 sub imageChargee(evt as Object)
     affiche = evt.getRoSGNode()
     print "[ameux] image chargée : "; affiche.loadStatus
+    if affiche.loadStatus = "failed" and not m.affichee.visible then afficherMessage("Une image n'a pas pu être chargée. Nouvel essai à la prochaine diapositive.")
     if affiche.uri <> m.attendue then return
     if affiche.loadStatus = "ready" then echanger(affiche)
 end sub
 
 sub echanger(affiche as Object)
+    cacherMessage()
     affiche.visible = true
     if not m.affichee.isSameNode(affiche) then m.affichee.visible = false
     m.affichee = affiche

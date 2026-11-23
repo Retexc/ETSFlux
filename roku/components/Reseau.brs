@@ -17,15 +17,30 @@ sub executer()
         reg = CreateObject("roRegistrySection", "ameux")
         reg.Delete("jeton")
         reg.Flush()
+        CreateObject("roFileSystem").Delete(FICHIER_JETON())
         m.top.resultat = { ok: true }
     end if
 end sub
 
+' Le jeton est gardé à deux endroits : la mémoire de la chaîne, et le dossier tmp: que Roku partage
+' avec l'économiseur d'écran (sa mémoire n'est pas toujours la même que celle de la chaîne).
+function FICHIER_JETON() as String
+    return "tmp:/ameux-jeton.txt"
+end function
+
 function lireJeton() as String
     reg = CreateObject("roRegistrySection", "ameux")
-    if reg.Exists("jeton") then return reg.Read("jeton")
+    if reg.Exists("jeton") and reg.Read("jeton") <> "" then return reg.Read("jeton")
+    if CreateObject("roFileSystem").Exists(FICHIER_JETON()) then return ReadAsciiFile(FICHIER_JETON()).Trim()
     return ""
 end function
+
+sub garderJeton(jeton as String)
+    reg = CreateObject("roRegistrySection", "ameux")
+    reg.Write("jeton", jeton)
+    reg.Flush()
+    WriteAsciiFile(FICHIER_JETON(), jeton)
+end sub
 
 function nouvelleRequete(adresse as String) as Object
     u = CreateObject("roUrlTransfer")
@@ -59,9 +74,7 @@ function jumeler(code as String) as Object
     rep = attendre(r, r.u.AsyncPostFromString(FormatJson({ code: code })))
     data = lireJson(rep.corps)
     if rep.code = 200 and data <> invalid and data.jeton <> invalid
-        reg = CreateObject("roRegistrySection", "ameux")
-        reg.Write("jeton", data.jeton)
-        reg.Flush()
+        garderJeton(data.jeton)
         return { ok: true }
     end if
     if data <> invalid and data.error <> invalid then return { ok: false, erreur: data.error }
@@ -71,6 +84,9 @@ end function
 function liste() as Object
     jeton = lireJeton()
     if jeton = "" then return { ok: false, nonJumele: true }
+    ' La chaîne recopie le jeton dans tmp: à chaque lecture (après un redémarrage de la TV, tmp: est vide)
+    reg = CreateObject("roRegistrySection", "ameux")
+    if reg.Exists("jeton") then WriteAsciiFile(FICHIER_JETON(), jeton)
     r = nouvelleRequete(FLUX_URL() + "/api/roku")
     r.u.AddHeader("Authorization", "Bearer " + jeton)
     rep = attendre(r, r.u.AsyncGetToString())
@@ -78,7 +94,7 @@ function liste() as Object
     if rep.code = 401 then return { ok: false, nonJumele: true }
     data = lireJson(rep.corps)
     if rep.code = 200 and data <> invalid then return { ok: true, liste: data }
-    return { ok: false }
+    return { ok: false, code: rep.code }
 end function
 
 ' Police Satoshi (Fontshare) copiée dans la mémoire temporaire de la TV, pour l'heure et les bandeaux.
