@@ -9,6 +9,8 @@ sub init()
     m.textes = { messages: "", alertes: "" }
     m.fichierPolice = ""
     m.polices = {}
+    m.local = {}                     ' copies locales des images (cachefs:), par diapositive
+    m.etatLu = false                 ' dernière liste gardée déjà relue après un démarrage sans Internet
     m.minuterieDiapo.observeField("fire", "suivante")
     m.minuterieLecture.observeField("fire", "lire")
     m.minuterieHeure.observeField("fire", "majHeure")
@@ -51,16 +53,32 @@ sub listeRecue(evt as Object)
         return
     end if
     if not vrai(r.ok)
-        ' Flux ou Internet en panne : la dernière liste reste affichée
-        code = ""
-        if r.code <> invalid then code = " (code " + r.code.ToStr() + ")"
-        if m.diapos.Count() = 0 then afficherMessage("AMÉUX Flux ne répond pas" + code + ". Nouvel essai dans une minute.")
+        ' Flux ou Internet en panne : la dernière liste reste affichée, avec les copies des images
+        if m.diapos.Count() > 0 then return
+        if not m.etatLu
+            m.etatLu = true
+            relireEtat()
+            return
+        end if
+        afficherMessage(messagePanne(r.code))
         return
     end if
-    l = r.liste
     m.top.etat = "ok"
+    garderCopies(r.liste)
+    appliquerListe(r.liste)
+end sub
+
+' Message pour les personnes devant la TV, quand il n'y a rien d'autre à montrer.
+function messagePanne(code as Dynamic) as String
+    horsLigne = "La TV n'a plus accès à Internet." + Chr(10) + "Le réseau invité demande peut-être d'accepter ses conditions."
+    if code = invalid then return horsLigne
+    if code <= 0 then return horsLigne
+    return "AMÉUX Flux ne répond pas. Nouvel essai dans une minute."
+end function
+
+sub appliquerListe(l as Object)
     if m.fichierPolice = "" and l.police <> invalid and l.police <> "" then chargerPolice(l.police)
-    if l.notice <> invalid then m.notice.uri = l.notice
+    if l.notice <> invalid then m.notice.uri = source("notice", l.notice)
     m.textes = { messages: texte(l.messages), alertes: texte(l.alertes) }
     if l.version = m.version then return
     m.version = l.version
@@ -83,11 +101,72 @@ sub listeRecue(evt as Object)
     end for
     if m.index >= 0
         d = m.diapos[m.index]
-        if d.sorte = "image" then afficherImage(d.image)
+        if d.sorte = "image" then afficherImage(source(d.id, d.image))
         majBas(d)
     else
         suivante()
     end if
+end sub
+
+' ---------- Copies locales des images (pendant une coupure d'Internet) ----------
+
+' Image à afficher : la copie locale si elle existe (même un peu ancienne), sinon l'adresse.
+function source(cle as String, adresse as Dynamic) as Dynamic
+    if m.local[cle] <> invalid then return m.local[cle]
+    return adresse
+end function
+
+sub garderCopies(l as Object)
+    images = []
+    if l.diapos <> invalid
+        for each d in l.diapos
+            if d.image <> invalid then images.push({ cle: d.id, url: d.image })
+        end for
+    end if
+    if l.notice <> invalid then images.push({ cle: "notice", url: l.notice })
+    garder = []
+    for each cle in m.local
+        garder.push(m.local[cle])
+    end for
+    t = CreateObject("roSGNode", "Reseau")
+    t.action = "cache"
+    t.valeur = FormatJson({ images: images, garder: garder, etat: FormatJson({ liste: l, local: m.local }) })
+    t.observeField("resultat", "copiesRecues")
+    t.control = "RUN"
+    m.tacheCopies = t
+end sub
+
+sub copiesRecues(evt as Object)
+    r = evt.getData()
+    if r = invalid or not vrai(r.ok) or r.fichiers = invalid then return
+    for each cle in r.fichiers
+        m.local[cle] = r.fichiers[cle]
+    end for
+    if m.local.notice <> invalid then m.notice.uri = m.local.notice
+    ' La diapositive à l'écran passe sur sa nouvelle copie (passages de la minute)
+    if m.index >= 0 and m.index < m.diapos.Count()
+        d = m.diapos[m.index]
+        if d.sorte = "image" then afficherImage(source(d.id, d.image))
+    end if
+end sub
+
+' Démarrage sans Internet : la dernière liste gardée, avec ses copies.
+sub relireEtat()
+    t = CreateObject("roSGNode", "Reseau")
+    t.action = "lireEtat"
+    t.observeField("resultat", "etatRelu")
+    t.control = "RUN"
+    m.tacheEtat = t
+end sub
+
+sub etatRelu(evt as Object)
+    r = evt.getData()
+    if r = invalid or not vrai(r.ok) or r.etat = invalid or r.etat.liste = invalid
+        afficherMessage(messagePanne(0))
+        return
+    end if
+    if r.etat.local <> invalid then m.local = r.etat.local
+    appliquerListe(r.etat.liste)
 end sub
 
 function texte(v as Dynamic) as String
@@ -116,7 +195,7 @@ sub suivante()
     montrer(m.diapos[m.index])
     ' La suivante se charge déjà (sans s'afficher) : pas d'attente au changement
     prochaine = m.diapos[(m.index + 1) mod n]
-    if prochaine.sorte = "image" and prochaine.image <> invalid then m.prechargement.uri = prochaine.image
+    if prochaine.sorte = "image" and prochaine.image <> invalid then m.prechargement.uri = source(prochaine.id, prochaine.image)
 end sub
 
 sub montrer(d as Object)
@@ -129,7 +208,7 @@ sub montrer(d as Object)
         m.video.content = contenu
         m.fondVideo.visible = true
         m.video.visible = true
-        m.entete.uri = d.image
+        m.entete.uri = source(d.id, d.image)
         m.entete.visible = true
         print "[ameux] vidéo : "; d.video
         m.video.control = "play"
@@ -141,7 +220,7 @@ sub montrer(d as Object)
         end if
     else
         arreterVideo()
-        afficherImage(d.image)
+        afficherImage(source(d.id, d.image))
         programmer(d.duree_s)
     end if
     if not vrai(d.notice) then cacherNotice()

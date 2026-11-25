@@ -13,6 +13,10 @@ sub executer()
         m.top.resultat = liste()
     else if action = "police"
         m.top.resultat = police(m.top.valeur)
+    else if action = "cache"
+        m.top.resultat = garderImages(ParseJson(m.top.valeur))
+    else if action = "lireEtat"
+        m.top.resultat = lireEtat()
     else if action = "oublier"
         reg = CreateObject("roRegistrySection", "ameux")
         reg.Delete("jeton")
@@ -112,4 +116,60 @@ function police(adresse as String) as Object
     rep = attendre(r, r.u.AsyncGetToFile(fichier))
     if rep.code = 200 then return { ok: true, fichier: fichier }
     return { ok: false }
+end function
+
+' ---------- Copies locales (cachefs:) : l'écran continue de tourner pendant une coupure d'Internet ----------
+
+function DOSSIER_CACHE() as String
+    return "cachefs:/ameux"
+end function
+
+function empreinte(texte as String) as String
+    octets = CreateObject("roByteArray")
+    octets.FromAsciiString(texte)
+    md5 = CreateObject("roEVPDigest")
+    md5.Setup("md5")
+    return md5.Process(octets)
+end function
+
+' demande = { images: [{ cle, url }], garder: [chemins], etat: texte } → { ok, fichiers: { cle: chemin } }
+' Télécharge les images pas encore copiées, garde la liste (etat.json), efface les copies qui ne servent plus.
+function garderImages(demande as Dynamic) as Object
+    if demande = invalid then return { ok: false }
+    fs = CreateObject("roFileSystem")
+    if not fs.Exists(DOSSIER_CACHE()) then fs.CreateDirectory(DOSSIER_CACHE())
+    fichiers = {}
+    utiles = {}
+    for each chemin in demande.garder
+        utiles[chemin] = true
+    end for
+    for each image in demande.images
+        if image.url <> invalid and image.url <> ""
+            chemin = DOSSIER_CACHE() + "/" + empreinte(image.url) + ".img"
+            if not fs.Exists(chemin)
+                r = nouvelleRequete(image.url)
+                rep = attendre(r, r.u.AsyncGetToFile(chemin + ".part"))
+                if rep.code = 200 then fs.Rename(chemin + ".part", chemin) else fs.Delete(chemin + ".part")
+            end if
+            if fs.Exists(chemin)
+                fichiers[image.cle] = chemin
+                utiles[chemin] = true
+            end if
+        end if
+    end for
+    if demande.etat <> invalid then WriteAsciiFile(DOSSIER_CACHE() + "/etat.json", demande.etat)
+    for each nom in fs.GetDirectoryListing(DOSSIER_CACHE())
+        chemin = DOSSIER_CACHE() + "/" + nom
+        if nom <> "etat.json" and utiles[chemin] = invalid then fs.Delete(chemin)
+    end for
+    return { ok: true, fichiers: fichiers }
+end function
+
+' Dernière liste gardée (après un redémarrage sans Internet).
+function lireEtat() as Object
+    chemin = DOSSIER_CACHE() + "/etat.json"
+    if not CreateObject("roFileSystem").Exists(chemin) then return { ok: false }
+    etat = ParseJson(ReadAsciiFile(chemin))
+    if etat = invalid then return { ok: false }
+    return { ok: true, etat: etat }
 end function
