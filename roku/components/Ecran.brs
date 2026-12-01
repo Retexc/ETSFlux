@@ -1,5 +1,5 @@
 sub init()
-    for each id in ["afficheA", "afficheB", "prechargement", "fondVideo", "video", "entete", "heure", "notice", "bandeauAlertes", "texteAlertes", "bandeauMessages", "texteMessages", "message", "minuterieDiapo", "minuterieLecture", "minuterieHeure", "minuterieNotice", "finNotice", "gardeVideo"]
+    for each id in ["afficheA", "afficheB", "prechargement", "fondVideo", "video", "entete", "heure", "notice", "bandeauAlertes", "texteAlertes", "bandeauMessages", "texteMessages", "message", "jumelage", "consigne", "code", "aide", "minuterieJumelage", "minuterieDiapo", "minuterieLecture", "minuterieHeure", "minuterieNotice", "finNotice", "gardeVideo"]
         m[id] = m.top.findNode(id)
     end for
     m.affichee = m.afficheA          ' affiche à l'écran ; l'autre charge la prochaine image
@@ -16,6 +16,10 @@ sub init()
     m.minuterieHeure.observeField("fire", "majHeure")
     m.minuterieNotice.observeField("fire", "montrerNotice")
     m.finNotice.observeField("fire", "cacherNotice")
+    m.minuterieJumelage.observeField("fire", "verifierDemande")
+    m.consigne.font = police(40)
+    m.code.font = police(150)
+    m.aide.font = police(28)
     m.video.observeField("state", "etatVideo")
     m.video.mute = true                  ' sans son, comme l'écran web (et un économiseur ne doit pas jouer de son)
     m.gardeVideo.observeField("fire", "videoBloquee")
@@ -49,7 +53,7 @@ sub listeRecue(evt as Object)
     if vrai(r.nonJumele)
         m.top.etat = "nonJumele"
         arreterTout()
-        afficherMessage("Cet écran n'est pas encore connecté." + Chr(10) + "Ouvre la chaîne AMÉUX pour entrer le code d'AMÉUX Flux.")
+        commencerJumelage()
         return
     end if
     if not vrai(r.ok)
@@ -64,8 +68,71 @@ sub listeRecue(evt as Object)
         return
     end if
     m.top.etat = "ok"
+    m.jumelage.visible = false
     garderCopies(r.liste)
     appliquerListe(r.liste)
+end sub
+
+' ---------- Connexion de la TV : code à taper dans AMÉUX Flux ----------
+
+sub commencerJumelage()
+    m.minuterieLecture.control = "stop"
+    cacherMessage()
+    m.consigne.text = "Pour connecter cette TV, ouvre AMÉUX Flux :" + Chr(10) + "Annonces → Écran du salon → Connecter un écran"
+    m.code.text = "…"
+    m.aide.text = ""
+    m.jumelage.visible = true
+    demanderCode()
+end sub
+
+sub demanderCode()
+    t = CreateObject("roSGNode", "Reseau")
+    t.action = "demande"
+    t.observeField("resultat", "codeRecu")
+    t.control = "RUN"
+    m.tacheCode = t
+end sub
+
+sub codeRecu(evt as Object)
+    r = evt.getData()
+    if r = invalid then return
+    if vrai(r.ok)
+        m.code.text = r.code
+        m.aide.text = "Le code change toutes les 15 minutes."
+    else
+        m.code.text = "…"
+        m.aide.text = messagePanne(r.code)
+    end if
+    m.minuterieJumelage.control = "start"
+end sub
+
+sub verifierDemande()
+    if m.code.text = "…"
+        m.minuterieJumelage.control = "stop"
+        demanderCode()
+        return
+    end if
+    t = CreateObject("roSGNode", "Reseau")
+    t.action = "etatDemande"
+    t.observeField("resultat", "etatDemandeRecu")
+    t.control = "RUN"
+    m.tacheEtatDemande = t
+end sub
+
+sub etatDemandeRecu(evt as Object)
+    r = evt.getData()
+    if r = invalid then return
+    if vrai(r.jumele)
+        m.minuterieJumelage.control = "stop"
+        m.jumelage.visible = false
+        afficherMessage("TV connectée !")
+        m.minuterieLecture.control = "start"
+        lire()
+    else if vrai(r.expire)
+        m.minuterieJumelage.control = "stop"
+        m.code.text = "…"
+        demanderCode()
+    end if
 end sub
 
 ' Message pour les personnes devant la TV, quand il n'y a rien d'autre à montrer.

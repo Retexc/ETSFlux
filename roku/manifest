@@ -1,7 +1,7 @@
 title=AMÉUX
 major_version=1
-minor_version=0
-build_version=1
+minor_version=1
+build_version=2
 mm_icon_focus_fhd=pkg:/images/icone-fhd.png
 mm_icon_focus_hd=pkg:/images/icone-hd.png
 splash_screen_fhd=pkg:/images/splash-fhd.jpg
@@ -10,3 +10,4 @@ splash_color=#0B2147
 splash_min_time=800
 ui_resolutions=fhd
 screensaver_title=AMÉUX
+screensaver_private=0

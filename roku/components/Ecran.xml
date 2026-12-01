@@ -10,7 +10,7 @@
     <field id="etat" type="string" />
     <field id="relire" type="boolean" alwaysNotify="true" onChange="lire" />
     <!-- Économiseur d'écran : Roku le ferme dès qu'une vidéo démarre, donc les vidéos y sont sautées -->
-    <field id="economiseur" type="boolean" value="false" />
+    <field id="economiseur" type="boolean" value="true" />
   </interface>
   <script type="text/brightscript" uri="pkg:/components/Ecran.brs" />
   <children>
@@ -30,11 +30,18 @@
       <ScrollingLabel id="texteMessages" translation="[24,0]" maxWidth="1872" height="56" vertAlign="center" color="0xFFFFFFFF" scrollSpeed="120" />
     </Rectangle>
     <Label id="message" width="1600" height="300" translation="[160,390]" horizAlign="center" vertAlign="center" wrap="true" color="0xFFFFFFFF" visible="false" />
+    <!-- TV pas encore connectée : code à taper dans AMÉUX Flux -->
+    <Group id="jumelage" visible="false">
+      <Label id="consigne" width="1600" height="160" translation="[160,250]" horizAlign="center" vertAlign="center" wrap="true" color="0xFFFFFFFF" />
+      <Label id="code" width="1600" height="220" translation="[160,430]" horizAlign="center" vertAlign="center" color="0x5FE1F0FF" />
+      <Label id="aide" width="1600" height="80" translation="[160,680]" horizAlign="center" vertAlign="center" color="0xB8C4D9FF" />
+    </Group>
     <Timer id="minuterieDiapo" repeat="false" />
     <Timer id="gardeVideo" duration="20" repeat="false" />
     <Timer id="minuterieLecture" duration="60" repeat="true" />
     <Timer id="minuterieHeure" duration="5" repeat="true" />
     <Timer id="minuterieNotice" duration="180" repeat="true" />
     <Timer id="finNotice" duration="10" repeat="false" />
+    <Timer id="minuterieJumelage" duration="5" repeat="true" />
   </children>
 </component>
